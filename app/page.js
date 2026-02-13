@@ -62,30 +62,44 @@ async function signOut() {
   }
 
   // Realtime Subscription
-useEffect(() => {
-  if (!user?.id) return;
-  const channel = supabase
-    .channel(`bookmarks-user-${user.id}`) 
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "bookmarks",
-      },
-      (payload) => {
-        if (payload.eventType === "INSERT") {
+ useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel('public:bookmarks')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'bookmarks',
+          filter: `user_id=eq.${user.id}`
+        },
+        (payload) => {
           setBookmarks((prev) => [payload.new, ...prev]);
-        } else if (payload.eventType === "DELETE") {
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'bookmarks',
+          filter: `user_id=eq.${user.id}`
+        },
+        (payload) => {
           setBookmarks((prev) => prev.filter((b) => b.id !== payload.old.id));
         }
-      }
-    )
-    .subscribe();
-  return () => {
-    supabase.removeChannel(channel);
-  };
-}, [user?.id]); 
+      )
+      .subscribe((status, err) => {
+        console.log('Subscription status:', status);
+        if (err) {
+          console.error('Subscription error:', err);
+        }
+      });
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   // Add bookmark
   async function addBookmark(e) {
